@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<title>THERMAL STRESS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: eine Spalte, Bühne oben, Steuerung direkt darunter, Messwerte darunter, Not-Aus fest am unteren Rand */
+  --bg: #000000;
+  --panel: #07100b;
+  --line: #12301f;
+  --green: #2dff8a;
+  --green-dim: #1a8f52;
+  --red: #ff2b46;
+  --text: #d6ffe6;
+  --muted: #6f9a82;
+  --display: "Chakra Petch", "Eurostile", "Bahnschrift", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: var(--bg); }
+body {
+  margin: 0; background: var(--bg); color: var(--text); font-family: var(--display);
+  -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+  padding: calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px)
+           calc(env(safe-area-inset-bottom) + 104px) calc(env(safe-area-inset-left) + 14px);
+  touch-action: manipulation;
+  background-image:
+    linear-gradient(rgba(45,255,138,0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45,255,138,0.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+button { font: inherit; color: inherit; cursor: pointer; -webkit-user-select: none; user-select: none; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; }
+
+/* Kopf */
+header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 2px; }
+.logo { font-weight: 700; letter-spacing: 0.22em; font-size: 1.05rem; line-height: 1; }
+.logo b { color: var(--green); font-weight: 700; }
+.logo small { display: block; margin-top: 5px; font-family: var(--mono); font-weight: 400; font-size: 0.62rem; letter-spacing: 0.12em; color: var(--muted); }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px;
+  padding: 7px 12px; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.1em; color: var(--muted); white-space: nowrap;
+}
+.pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+body[data-run="run"] .pill { color: var(--green); border-color: var(--green-dim); }
+body[data-run="run"] .pill i { background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 1s ease-in-out infinite; }
+body[data-run="stopped"] .pill { color: var(--text); }
+body[data-run="estop"] .pill { color: var(--red); border-color: var(--red); }
+body[data-run="estop"] .pill i { background: var(--red); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+/* Hinweis */
+.notice {
+  border: 1px solid color-mix(in srgb, var(--red) 55%, transparent); background: rgba(255,43,70,0.06);
+  border-radius: 12px; padding: 12px 14px; font-size: 0.82rem; line-height: 1.45; color: #ffc9d0;
+}
+.notice strong { display: block; color: var(--red); letter-spacing: 0.12em; font-size: 0.72rem; margin-bottom: 4px; font-family: var(--mono); }
+
+/* Bühne */
+.stage { position: relative; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; max-height: 56vh; width: 100%; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hud { position: absolute; left: 10px; top: 8px; right: 10px; display: flex; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.08em; color: rgba(214,255,230,0.75); text-shadow: 0 0 6px #000; pointer-events: none; }
+.standby { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-family: var(--mono); font-size: 0.78rem; letter-spacing: 0.2em; color: var(--green-dim); pointer-events: none; }
+.standby span { display: block; margin-top: 10px; color: var(--muted); font-size: 0.64rem; letter-spacing: 0.1em; }
+.standby::before { content: ""; width: 54px; height: 54px; border: 1px solid var(--green-dim); border-radius: 50%; margin: 0 auto -34px; transform: translateY(-34px); background: radial-gradient(circle, var(--green) 0 2px, transparent 3px); animation: pulse 2s ease-in-out infinite; }
+body[data-run="run"] .standby { display: none; }
+
+/* Steuerung */
+.panel { border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 12px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.seg button {
+  background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 12px 0; font-family: var(--mono);
+  font-weight: 700; letter-spacing: 0.12em; font-size: 0.86rem; color: var(--muted); transition: background .2s, color .2s, border-color .2s;
+}
+.seg button[aria-pressed="true"] { color: #000; background: var(--green); border-color: var(--green); }
+.seg button[data-lv="HIGH"][aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.btn {
+  border-radius: 12px; border: 1px solid var(--green); background: var(--green); color: #00150a; padding: 16px 8px;
+  font-weight: 700; letter-spacing: 0.14em; font-size: 0.9rem; transition: opacity .2s, transform .1s;
+}
+.btn:active { transform: scale(0.98); }
+.btn.alt { background: transparent; color: var(--text); border-color: #2b4a38; }
+.btn:disabled { opacity: 0.28; pointer-events: none; }
+.bar { margin-top: 12px; height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--green), var(--red)); transform-origin: left; transform: scaleX(0); }
+.barlab { display: flex; justify-content: space-between; margin-top: 7px; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.08em; color: var(--muted); }
+
+/* Kacheln */
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile { border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 12px 14px 14px; min-width: 0; }
+.tile.wide { grid-column: 1 / -1; }
+.lab { font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.14em; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.big { font-family: var(--mono); font-weight: 700; font-size: clamp(1.9rem, 9vw, 2.9rem); line-height: 1.05; margin-top: 8px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.big.xl { font-size: clamp(3.4rem, 17vw, 5.6rem); }
+.big small { font-size: 0.34em; font-weight: 500; color: var(--muted); letter-spacing: 0.04em; margin-left: 6px; }
+.sub { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); margin-top: 6px; line-height: 1.5; letter-spacing: 0.03em; }
+.sub b { color: var(--text); font-weight: 500; }
+.chart { width: 100%; height: 96px; display: block; margin-top: 10px; }
+.chart.short { height: 70px; }
+.na { color: var(--red); }
+
+.gauge { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.ring { position: relative; width: 104px; height: 104px; flex: none; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 8; }
+.ring .bg { stroke: var(--line); }
+.ring .fg { stroke: var(--green); stroke-linecap: round; stroke-dasharray: 289; stroke-dashoffset: 289; transition: stroke-dashoffset .25s linear, stroke .25s linear; }
+.ring b { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 1.45rem; letter-spacing: -0.04em; }
+.cores { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 4px; height: 70px; }
+.cores i { flex: 1; max-width: 18px; height: 100%; border-radius: 3px; background: var(--line); position: relative; overflow: hidden; }
+.cores i::after { content: ""; position: absolute; inset: 0; background: var(--green); transform-origin: bottom; transform: scaleY(var(--u, 0)); transition: transform .15s linear; }
+
+/* Ergebnis */
+.result { display: none; }
+body[data-run="stopped"] .result, body[data-run="estop"] .result { display: block; }
+.result h2 { margin: 0 0 4px; font-size: 0.95rem; letter-spacing: 0.16em; color: var(--green); }
+.result .why { font-family: var(--mono); font-size: 0.74rem; color: var(--muted); margin-bottom: 10px; line-height: 1.5; }
+body[data-run="estop"] .result h2 { color: var(--red); }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 0; font-family: var(--mono); font-size: 0.78rem; }
+.kv span { padding: 8px 0; border-top: 1px solid var(--line); color: var(--muted); }
+.kv b { padding: 8px 0; border-top: 1px solid var(--line); text-align: right; font-weight: 500; color: var(--text); }
+
+.fine { font-family: var(--mono); font-size: 0.64rem; line-height: 1.6; color: #4d6f5c; padding: 4px 2px 0; }
+
+/* Not-Aus */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+  padding: 10px calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 14px);
+  background: linear-gradient(180deg, rgba(0,0,0,0), #000 38%);
+}
+.dock .in { max-width: 760px; margin: 0 auto; }
+.estop {
+  width: 100%; border-radius: 14px; border: 2px solid var(--red); background: rgba(255,43,70,0.12); color: var(--red);
+  font-weight: 700; letter-spacing: 0.2em; font-size: 1rem; padding: 17px 8px; transition: background .15s, color .15s;
+}
+body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0 0 24px rgba(255,43,70,0.45); }
+.estop:active { transform: scale(0.99); }
+
+@media (min-width: 900px) { .wrap { max-width: 860px; } .big.xl { font-size: 5.2rem; } }
+@media (prefers-reduced-motion: reduce) { .pill i, .standby::before { animation: none !important; } }
+
+/* Admin (versteckt) */
+.adm { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(0,0,0,0.86); }
+.adm.open { display: flex; }
+.adm .box { width: 100%; max-width: 420px; border: 1px solid var(--red); background: #050505; border-radius: 16px; padding: 18px; box-shadow: 0 0 40px rgba(255,43,70,0.18); }
+.adm h3 { margin: 0 0 4px; font-size: 0.9rem; letter-spacing: 0.22em; color: var(--red); }
+.adm p { margin: 0 0 12px; font-family: var(--mono); font-size: 0.7rem; line-height: 1.5; color: var(--muted); }
+.adm input[type=password], .adm input[type=number] { width: 100%; background: #000; border: 1px solid #2b4a38; border-radius: 10px; padding: 14px; color: var(--text); font-family: var(--mono); font-size: 1.2rem; letter-spacing: 0.3em; text-align: center; }
+.adm input[type=number] { letter-spacing: 0.05em; }
+.adm input[type=range] { width: 100%; accent-color: var(--red); margin: 14px 0 6px; }
+.adm .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.adm .chips button { border: 1px solid #2b4a38; background: transparent; border-radius: 999px; padding: 8px 12px; font-family: var(--mono); font-size: 0.74rem; color: var(--text); }
+.adm .msg { min-height: 1.3em; margin-top: 8px; font-family: var(--mono); font-size: 0.72rem; color: var(--red); }
+.adm .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.adm .acts .btn { padding: 13px 6px; font-size: 0.78rem; }
+.adm .btn.red { background: var(--red); border-color: var(--red); color: #fff; }
+.adm [hidden] { display: none !important; }
+</style>
+</head>
+<body data-run="idle">
+<div class="wrap">
+
+  <header>
+    <div class="logo" id="logo"><b>THERMAL</b> STRESS<small>CPU/GPU BROWSER BENCHMARK</small></div>
+    <div class="pill" role="status"><i></i><span id="pillTxt">STANDBY</span></div>
+  </header>
+
+  <div class="notice" role="note">
+    <strong>KEINE TEMPERATURMESSUNG MÖGLICH</strong>
+    Browser dürfen auf dem iPhone weder CPU- noch GPU-Temperatur auslesen. Es gibt dafür keine Web-API. THERMAL STRESS zeigt stattdessen den Leistungsabfall der Berechnungen (Throttling). Das ist der zuverlässigste indirekte Hinweis auf Hitze.
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="gl" aria-label="GPU-Benchmark-Szene"></canvas>
+    <div class="standby"><div>STANDBY<span>Stufe wählen und Benchmark starten</span></div></div>
+    <div class="hud"><span id="hudL">GPU –</span><span id="hudR"></span></div>
+  </div>
+
+  <section class="panel" aria-label="Steuerung">
+    <div class="seg" role="group" aria-label="Belastungsstufe">
+      <button type="button" data-lv="LOW" aria-pressed="false">LOW</button>
+      <button type="button" data-lv="MEDIUM" aria-pressed="true">MEDIUM</button>
+      <button type="button" data-lv="HIGH" aria-pressed="false">HIGH</button>
+    </div>
+    <div class="row2">
+      <button type="button" class="btn" id="startBtn">START BENCHMARK</button>
+      <button type="button" class="btn alt" id="stopBtn" disabled>STOP BENCHMARK</button>
+    </div>
+    <div class="bar"><i id="prog"></i></div>
+    <div class="barlab"><span id="progL">AUTO-STOPP NACH 60 S</span><span id="progR">60 S</span></div>
+  </section>
+
+  <section class="grid" aria-label="Live-Werte">
+    <div class="tile wide">
+      <div class="lab"><span>FPS</span><span id="fpsAvg">Ø –</span></div>
+      <div class="big xl" id="fps">--</div>
+      <canvas class="chart" id="fpsChart" aria-label="FPS-Verlauf"></canvas>
+      <div class="sub">Verlauf der letzten 60 Sekunden, ein Punkt alle 0,5 s</div>
+    </div>
+
+    <div class="tile wide">
+      <div class="lab"><span>FRAME-TIME-MONITOR</span><span id="ftMax">max –</span></div>
+      <div class="big" id="ft">--<small>ms</small></div>
+      <canvas class="chart short" id="ftChart" aria-label="Frame-Time-Monitor"></canvas>
+      <div class="sub">Letzte 120 Bilder. Linien bei 16,7 ms und 33,3 ms. <b id="ftAvg">Ø –</b></div>
+    </div>
+
+    <div class="tile wide">
+      <div class="lab"><span>CPU-LAST (SCHÄTZUNG)</span><span id="threads">0 THREADS</span></div>
+      <div class="gauge">
+        <div class="ring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="46"/><circle class="fg" id="ring" cx="52" cy="52" r="46"/></svg><b id="cpu">--%</b></div>
+        <div class="cores" id="cores" aria-hidden="true"></div>
+      </div>
+      <div class="sub">Gemessene Rechenzeit aller Worker plus Hauptthread, geteilt durch <b id="coreN">–</b> Kerne. Die Schätzung ist ein Richtwert.</div>
+    </div>
+
+    <div class="tile">
+      <div class="lab"><span>CPU-DURCHSATZ</span></div>
+      <div class="big" id="mops">--<small>MOPS</small></div>
+      <div class="sub">Leistung vs. Spitze<br><b id="keep">--</b></div>
+    </div>
+
+    <div class="tile">
+      <div class="lab"><span>LAUFZEIT</span></div>
+      <div class="big" id="time">00:00</div>
+      <div class="sub">Modus<br><b id="mode">STANDBY</b></div>
+    </div>
+
+    <div class="tile">
+      <div class="lab"><span>TEMPERATUR</span></div>
+      <div class="big na" id="temp">N/A</div>
+      <div class="sub">Vom Browser gesperrt. Siehe Hinweis oben.</div>
+    </div>
+
+    <div class="tile">
+      <div class="lab"><span>RAM</span></div>
+      <div class="big" id="ram">N/A</div>
+      <div class="sub" id="ramSub">Heap-Wert nur in Chromium. Eigene Puffer: <b id="buf">–</b></div>
+    </div>
+  </section>
+
+  <section class="panel result" id="result" aria-live="polite">
+    <h2 id="resH">ERGEBNIS</h2>
+    <div class="why" id="resWhy"></div>
+    <div class="kv" id="resKv"></div>
+  </section>
+
+  <p class="fine">
+    Sicherheit: Der Test stoppt nach 60 s, bei App-Wechsel, bei Verlust der GPU und wenn die Bildrate länger als 4 s unter 5 FPS liegt. Lass das Gerät nicht in der Hülle, nicht am Ladekabel und nicht in der Sonne laufen. Bricht die Leistung stark ein, beende den Test und lass das Gerät abkühlen.
+  </p>
+</div>
+
+<div class="dock"><div class="in">
+  <button type="button" class="estop" id="estopBtn">NOT-AUS</button>
+</div></div>
+
+<div class="adm" id="adm" role="dialog" aria-modal="true" aria-label="Admin">
+  <div class="box">
+    <div id="admPin">
+      <h3>ZUGRIFF</h3>
+      <p>Zahlencode eingeben.</p>
+      <form id="pinForm" autocomplete="off">
+        <input id="pinIn" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" aria-label="Zahlencode" autocomplete="off">
+        <div class="msg" id="pinMsg" role="alert"></div>
+        <div class="acts"><button type="button" class="btn alt" id="pinCancel">ABBRECHEN</button><button type="submit" class="btn red">ÖFFNEN</button></div>
+      </form>
+    </div>
+    <div id="admMain" hidden>
+      <h3>ADMIN · PARTIKEL</h3>
+      <p>Überschreibt die Partikelzahl aller Stufen. Gilt bis zum Neuladen und wirkt sofort, auch während ein Test läuft. Obergrenze 300.000.</p>
+      <input id="pCount" type="number" min="1000" max="300000" step="1000" inputmode="numeric" aria-label="Partikelanzahl">
+      <input id="pRange" type="range" min="1000" max="300000" step="1000" aria-label="Partikelanzahl Regler">
+      <div class="chips" id="pChips"></div>
+      <div class="sub" id="pState" style="margin:0 0 6px"></div>
+      <div class="acts">
+        <button type="button" class="btn red" id="pApply">ÜBERNEHMEN</button>
+        <button type="button" class="btn alt" id="pReset">ZURÜCKSETZEN</button>
+      </div>
+      <div class="acts"><button type="button" class="btn alt" id="admClose" style="grid-column:1/-1">SPERREN UND SCHLIESSEN</button></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  /* ================== Konfiguration ================== */
+  var MAX_MS = 60000;          // harte Obergrenze der Laufzeit
+  var TICK_MS = 100;
+  var MAX_PIXELS = 1600000;    // harte Obergrenze der Renderauflösung
+  var CORES = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));
+
+  var LEVELS = {
+    LOW:    { particles: 12000,  steps: 6,  march: 48,  shadow: 20, oct: 3, scale: 0.70, dpr: 1.0, duty: 0.5, wk: function () { return 1; },                              psize: 2.2 },
+    MEDIUM: { particles: 40000,  steps: 12, march: 80,  shadow: 32, oct: 4, scale: 0.90, dpr: 1.5, duty: 0.8, wk: function () { return Math.max(1, Math.round(CORES / 2)); }, psize: 2.6 },
+    HIGH:   { particles: 100000, steps: 20, march: 110, shadow: 48, oct: 6, scale: 1.00, dpr: 2.0, duty: 1.0, wk: function () { return CORES; },                             psize: 3.0 }
+  };
+
+  var REASONS = {
+    done:     "Automatisch nach 60 Sekunden beendet.",
+    user:     "Manuell gestoppt.",
+    estop:    "NOT-AUS ausgelöst. Alle Worker und Animationen wurden sofort beendet.",
+    hidden:   "Gestoppt, weil die App oder der Tab in den Hintergrund gewechselt ist.",
+    overload: "Überlastschutz: Die Bildrate lag länger als 4 s unter 5 FPS.",
+    gpulost:  "Gestoppt, weil der GPU-Kontext verloren ging."
+  };
+
+  /* ================== Hilfsfunktionen ================== */
+  var $ = function (id) { return document.getElementById(id); };
+  var el = {
+    body: document.body, canvas: $("gl"), stage: $("stage"), pill: $("pillTxt"),
+    hudL: $("hudL"), hudR: $("hudR"), start: $("startBtn"), stop: $("stopBtn"), estop: $("estopBtn"),
+    prog: $("prog"), progL: $("progL"), progR: $("progR"),
+    fps: $("fps"), fpsAvg: $("fpsAvg"), fpsChart: $("fpsChart"), ft: $("ft"), ftMax: $("ftMax"), ftAvg: $("ftAvg"), ftChart: $("ftChart"),
+    cpu: $("cpu"), ring: $("ring"), cores: $("cores"), threads: $("threads"), coreN: $("coreN"),
+    mops: $("mops"), keep: $("keep"), time: $("time"), mode: $("mode"), ram: $("ram"), buf: $("buf"), ramSub: $("ramSub"),
+    result: $("result"), resH: $("resH"), resWhy: $("resWhy"), resKv: $("resKv")
+  };
+  var cache = {};
+  function setText(node, key, val, html) {
+    if (cache[key] === val) return;
+    cache[key] = val;
+    if (html) node.innerHTML = val; else node.textContent = val;
+  }
+  function heat(p) {                       // 0 = grün, 1 = rot
+    p = Math.max(0, Math.min(1, p));
+    var r = Math.round(45 + (255 - 45) * p), g = Math.round(255 + (43 - 255) * p), b = Math.round(138 + (70 - 138) * p);
+    return "rgb(" + r + "," + g + "," + b + ")";
+  }
+  function fit(c) {
+    var r = c.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.max(2, Math.round(r.width * d)), h = Math.max(2, Math.round(r.height * d));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return { w: w, h: h, d: d };
+  }
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function fmtTime(ms) { var s = Math.floor(ms / 1000); return pad2(Math.floor(s / 60)) + ":" + pad2(s % 60); }
+  function num1(v) { return v.toFixed(1).replace(".", ","); }
+  function pct(sorted, p) { return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : 0; }
+
+  /* ================== GPU (WebGL 2, Rückfall WebGL 1) ================== */
+  var VS_SCENE = "attribute vec2 a_pos; void main(){ gl_Position = vec4(a_pos, 0.0, 1.0); }";
+
+  var FS_SCENE = [
+    "precision highp float;",
+    "uniform vec2 u_res; uniform float u_t; uniform float u_march; uniform float u_shadow; uniform float u_oct;",
+    "float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }",
+    "float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);",
+    "  return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), f.x), mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), f.x), f.y); }",
+    "float fbm(vec2 p){ float s = 0.0; float a = 0.5;",
+    "  for(int i=0;i<6;i++){ if(float(i) >= u_oct) break; s += a*noise(p); p = p*2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }",
+    "vec2 map(vec3 p){",
+    "  vec2 r = vec2(p.y + 1.0, 0.0);",
+    "  for(int i=0;i<5;i++){ float fi = float(i);",
+    "    vec3 c = vec3(sin(u_t*0.45 + fi*1.2566)*2.0, -0.35 + 0.35*sin(u_t*0.8 + fi*1.7), cos(u_t*0.45 + fi*1.2566)*2.0 + 3.0);",
+    "    float d = length(p - c) - (0.5 + 0.06*fi);",
+    "    if(d < r.x) r = vec2(d, 1.0 + fi); }",
+    "  vec3 q = p - vec3(0.0, -0.05, 3.0);",
+    "  float tr = length(vec2(length(q.xz) - 0.9, q.y)) - 0.22;",
+    "  if(tr < r.x) r = vec2(tr, 7.0);",
+    "  return r; }",
+    "vec3 calcNormal(vec3 p){ vec2 e = vec2(1.0, -1.0) * 0.0015;",
+    "  return normalize(e.xyy*map(p+e.xyy).x + e.yyx*map(p+e.yyx).x + e.yxy*map(p+e.yxy).x + e.xxx*map(p+e.xxx).x); }",
+    "float softShadow(vec3 ro, vec3 rd, float maxT){ float res = 1.0; float t = 0.03;",
+    "  for(int i=0;i<64;i++){ if(float(i) >= u_shadow) break; float h = map(ro + rd*t).x;",
+    "    res = min(res, 9.0*h/t); t += clamp(h, 0.03, 0.5); if(res < 0.002 || t > maxT) break; }",
+    "  return clamp(res, 0.0, 1.0); }",
+    "vec3 light(vec3 p, vec3 n, vec3 rd, vec3 base, vec3 lp, vec3 lc){",
+    "  vec3 ld = lp - p; float dist = length(ld); ld /= dist;",
+    "  float diff = max(dot(n, ld), 0.0); float sh = softShadow(p + n*0.01, ld, dist);",
+    "  float spec = pow(max(dot(reflect(-ld, n), -rd), 0.0), 28.0);",
+    "  float att = 1.0 / (1.0 + 0.045*dist*dist);",
+    "  return (base*diff + vec3(spec)*0.7) * lc * sh * att * 2.4; }",
+    "void main(){",
+    "  vec2 uv = (gl_FragCoord.xy - 0.5*u_res) / u_res.y;",
+    "  vec3 ro = vec3(0.0, 1.1, -2.2); vec3 ta = vec3(0.0, -0.1, 3.0);",
+    "  vec3 f = normalize(ta - ro); vec3 rt = normalize(cross(vec3(0.0,1.0,0.0), f)); vec3 up = cross(f, rt);",
+    "  vec3 rd = normalize(uv.x*rt + uv.y*up + 1.5*f);",
+    "  float t = 0.0; vec2 h = vec2(1.0, -1.0); bool hit = false;",
+    "  for(int i=0;i<128;i++){ if(float(i) >= u_march) break; h = map(ro + rd*t);",
+    "    if(h.x < 0.002){ hit = true; break; } t += h.x; if(t > 24.0) break; }",
+    "  vec3 sky = mix(vec3(0.0, 0.015, 0.01), vec3(0.0, 0.05, 0.03), clamp(uv.y + 0.6, 0.0, 1.0));",
+    "  float cl = fbm(uv*3.2 + vec2(u_t*0.06, u_t*0.02)); sky += vec3(0.0, 0.16, 0.07) * cl * cl * 1.3;",
+    "  sky += vec3(0.22, 0.0, 0.03) * pow(fbm(uv*2.0 - vec2(u_t*0.04, 0.0) + 7.0), 3.0);",
+    "  vec3 col = sky;",
+    "  if(hit){",
+    "    vec3 p = ro + rd*t; vec3 n = calcNormal(p); vec3 base;",
+    "    if(h.y < 0.5){ vec2 g = abs(fract(p.xz) - 0.5); float ln = smoothstep(0.44, 0.5, max(g.x, g.y));",
+    "      base = mix(vec3(0.015, 0.03, 0.025), vec3(0.0, 0.85, 0.4), ln*0.9); }",
+    "    else if(h.y < 6.5){ base = mix(vec3(0.75, 0.8, 0.78), vec3(1.0, 0.18, 0.25), mod(h.y, 2.0)); }",
+    "    else { base = vec3(0.9, 0.93, 0.95); }",
+    "    vec3 l1 = vec3(sin(u_t*0.7)*4.5, 3.2, 3.0 + cos(u_t*0.7)*4.5);",
+    "    vec3 l2 = vec3(cos(u_t*0.5 + 2.0)*4.5, 2.6, 3.0 + sin(u_t*0.5 + 2.0)*4.5);",
+    "    float ao = 0.0; float sca = 1.0;",
+    "    for(int i=0;i<5;i++){ float hh = 0.02 + 0.13*float(i); float d = map(p + n*hh).x; ao += (hh - d)*sca; sca *= 0.85; }",
+    "    ao = clamp(1.0 - 2.2*ao, 0.0, 1.0);",
+    "    col = base * vec3(0.02, 0.05, 0.035) * ao;",
+    "    col += light(p, n, rd, base, l1, vec3(0.2, 1.0, 0.55));",
+    "    col += light(p, n, rd, base, l2, vec3(1.0, 0.12, 0.2));",
+    "    float fog = 1.0 - exp(-0.02*t*t); col = mix(col, sky, clamp(fog, 0.0, 1.0));",
+    "  }",
+    "  col = pow(col, vec3(0.85)); col *= 1.0 - 0.55*dot(uv, uv);",
+    "  gl_FragColor = vec4(col, 1.0);",
+    "}"
+  ].join("\n");
+
+  var VS_PART = [
+    "attribute vec4 a_seed;",
+    "uniform float u_t; uniform float u_steps; uniform float u_aspect; uniform float u_psize;",
+    "varying float v_heat;",
+    "vec3 flow(vec3 p, float t){",
+    "  return vec3(sin(p.y*1.7 + t*0.9) + cos(p.z*1.3 - t*0.7),",
+    "              sin(p.z*1.9 - t*0.8) + cos(p.x*1.1 + t*1.1),",
+    "              sin(p.x*1.5 + t*0.6) + cos(p.y*1.2 - t*0.9)); }",
+    "void main(){",
+    "  vec3 p = (a_seed.xyz - 0.5) * 5.0;",
+    "  float t = u_t*0.4 + a_seed.w*3.0;",
+    "  float sp = 0.0;",
+    "  for(int i=0;i<24;i++){ if(float(i) >= u_steps) break;",
+    "    vec3 f = flow(p, t + float(i)*0.07); p += f*0.06; sp += length(f); }",
+    "  sp /= max(u_steps, 1.0);",
+    "  p *= 0.75;",
+    "  float ca = cos(u_t*0.12); float sa = sin(u_t*0.12);",
+    "  vec3 q = vec3(ca*p.x + sa*p.z, p.y*0.9, -sa*p.x + ca*p.z);",
+    "  float z = q.z + 5.5;",
+    "  gl_Position = vec4(q.x/u_aspect*2.4/z, q.y*2.4/z, 0.0, 1.0);",
+    "  gl_PointSize = u_psize * (5.5/z);",
+    "  v_heat = clamp(sp*0.3, 0.0, 1.0);",
+    "}"
+  ].join("\n");
+
+  var FS_PART = [
+    "precision mediump float; varying float v_heat;",
+    "void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d, d)*4.0; if(r > 1.0) discard;",
+    "  float a = (1.0 - r); a *= a;",
+    "  vec3 col = mix(vec3(0.1, 1.0, 0.5), vec3(1.0, 0.12, 0.2), v_heat);",
+    "  gl_FragColor = vec4(col * a * 0.22, 1.0); }"
+  ].join("\n");
+
+  function createGPU(canvas, onLost) {
+    var gl = null, backend = "", opts = { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false };
+    try { gl = canvas.getContext("webgl2", opts); if (gl) backend = "WEBGL2"; } catch (e) {}
+    if (!gl) { try { gl = canvas.getContext("webgl", opts) || canvas.getContext("experimental-webgl", opts); if (gl) backend = "WEBGL1"; } catch (e) {} }
+    if (!gl) return null;
+
+    function compile(type, src) {
+      var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { var m = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error("Shader: " + m); }
+      return s;
+    }
+    function program(vs, fs, attr) {
+      var p = gl.createProgram(), a = compile(gl.VERTEX_SHADER, vs), b = compile(gl.FRAGMENT_SHADER, fs);
+      gl.attachShader(p, a); gl.attachShader(p, b); gl.bindAttribLocation(p, 0, attr); gl.linkProgram(p);
+      gl.deleteShader(a); gl.deleteShader(b);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("Link: " + gl.getProgramInfoLog(p));
+      return p;
+    }
+    function uni(p, names) { var o = {}; names.forEach(function (n) { o[n] = gl.getUniformLocation(p, n); }); return o; }
+
+    var scene, part, su, pu, tri, seedBuf = null, count = 0, cfg = null, vw = 2, vh = 2, psizePx = 3;
+    try {
+      scene = program(VS_SCENE, FS_SCENE, "a_pos");
+      part = program(VS_PART, FS_PART, "a_seed");
+    } catch (e) { return { error: e.message, backend: backend }; }
+    su = uni(scene, ["u_res", "u_t", "u_march", "u_shadow", "u_oct"]);
+    pu = uni(part, ["u_t", "u_steps", "u_aspect", "u_psize"]);
+    tri = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, tri);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    canvas.addEventListener("webglcontextlost", function (e) { e.preventDefault(); onLost(); }, false);
+
+    return {
+      backend: backend,
+      renderer: (function () {
+        try { var x = gl.getExtension("WEBGL_debug_renderer_info"); if (x) return gl.getParameter(x.UNMASKED_RENDERER_WEBGL); } catch (e) {}
+        try { return gl.getParameter(gl.RENDERER); } catch (e) {} return "unbekannt";
+      })(),
+      configure: function (c) {
+        cfg = c; count = c.particles;
+        if (seedBuf) gl.deleteBuffer(seedBuf);
+        var arr = new Float32Array(count * 4);
+        for (var i = 0; i < arr.length; i++) arr[i] = Math.random();
+        seedBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+        arr = null;
+        return count * 16;
+      },
+      resize: function (w, h, cssW) { vw = w; vh = h; canvas.width = w; canvas.height = h; psizePx = cfg ? cfg.psize * (w / Math.max(1, cssW)) : 3; },
+      render: function (t) {
+        if (gl.isContextLost() || !seedBuf) return;
+        gl.viewport(0, 0, vw, vh);
+        gl.disable(gl.BLEND);
+        gl.useProgram(scene);
+        gl.uniform2f(su.u_res, vw, vh); gl.uniform1f(su.u_t, t);
+        gl.uniform1f(su.u_march, cfg.march); gl.uniform1f(su.u_shadow, cfg.shadow); gl.uniform1f(su.u_oct, cfg.oct);
+        gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+        gl.useProgram(part);
+        gl.uniform1f(pu.u_t, t); gl.uniform1f(pu.u_steps, cfg.steps); gl.uniform1f(pu.u_aspect, vw / vh); gl.uniform1f(pu.u_psize, psizePx);
+        gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.POINTS, 0, count);
+        gl.flush();
+      },
+      release: function () {
+        if (seedBuf) { gl.deleteBuffer(seedBuf); seedBuf = null; }
+        cfg = null; count = 0;
+        canvas.width = 1; canvas.height = 1;
+      }
+    };
+  }
+
+  /* ================== CPU-Worker ================== */
+  function workerMain() {
+    var running = false, duty = 1, sink = 0, N = 40;
+    var A = new Float64Array(N * N), B = new Float64Array(N * N), C = new Float64Array(N * N);
+    for (var i = 0; i < N * N; i++) { A[i] = Math.sin(i) * 0.5 + 0.5; B[i] = Math.cos(i * 0.7) * 0.5 + 0.5; }
+    function mandel() {
+      var it = 0;
+      for (var py = 0; py < 16; py++) for (var px = 0; px < 16; px++) {
+        var cr = -2.0 + px * 0.1875, ci = -1.2 + py * 0.15, zr = 0, zi = 0, n = 0;
+        while (n < 160 && zr * zr + zi * zi < 4) { var t = zr * zr - zi * zi + cr; zi = 2 * zr * zi + ci; zr = t; n++; }
+        it += n;
+      }
+      sink += it; return it * 7;
+    }
+    function matmul() {
+      for (var i = 0; i < N; i++) for (var j = 0; j < N; j++) {
+        var s = 0; for (var k = 0; k < N; k++) s += A[i * N + k] * B[k * N + j]; C[i * N + j] = s;
+      }
+      sink += C[(sink * 7) % (N * N) | 0]; return 2 * N * N * N;
+    }
+    function mix() {
+      var h = 0x811c9dc5 | 0;
+      for (var i = 0; i < 20000; i++) { h ^= i; h = Math.imul(h, 16777619); h = (h << 13) | (h >>> 19); h = (h + (h >>> 3)) | 0; }
+      sink += h; return 100000;
+    }
+    function trig() {
+      var s = 0; for (var i = 1; i < 12000; i++) s += Math.sqrt(i) * Math.sin(i) / Math.log(i + 1);
+      sink += s; return 12000 * 6;
+    }
+    function slice() {
+      if (!running) return;
+      var t0 = performance.now(), ops = 0;
+      do { ops += mandel(); ops += matmul(); ops += mix(); ops += trig(); } while (performance.now() - t0 < 30);
+      var busy = performance.now() - t0;
+      postMessage({ o: ops, b: busy, s: sink % 1000 });
+      setTimeout(slice, duty >= 1 ? 0 : busy * (1 / duty - 1));
+    }
+    onmessage = function (e) {
+      var d = e.data;
+      if (d.cmd === "start") { duty = d.duty; if (!running) { running = true; slice(); } }
+      else if (d.cmd === "stop") { running = false; }
+    };
+  }
+
+  /* ================== Zustand ================== */
+  var level = "MEDIUM", cfg = LEVELS.MEDIUM, adminP = 0;
+  var running = false, raf = 0, timer = 0, wake = null;
+  var gpu = null, gpuTried = false, gpuOK = false, gpuErr = "";
+  var workers = [], workerURL = null, workerErr = "";
+  var startT = 0, lastTick = 0, lastFrame = 0, lastSample = 0, lowMs = 0;
+  var RING = 120, ring = new Float32Array(RING), ringI = 0, ringN = 0, stamps = [];
+  var mainUS = 0, mainBusy = 0, opsAcc = 0, busyAcc = [], perCore = [], cpuS = 0, mopsS = 0, sampleOps = 0, sampleWall = 0, peakMops = 0;
+  var fpsHist = [], mopsHist = [], ftSeen = [], bufBytes = 0, curRes = "";
+
+  function resetStats() {
+    ringI = 0; ringN = 0; stamps = []; mainBusy = 0; opsAcc = 0; cpuS = 0; mopsS = 0; sampleOps = 0; sampleWall = 0; peakMops = 0;
+    fpsHist = []; mopsHist = []; ftSeen = []; lowMs = 0; lastFrame = 0; cache = {};
+  }
+
+  /* ---------- GPU-Steuerung ---------- */
+  function ensureGPU() {
+    if (gpuTried) return;
+    gpuTried = true;
+    try { gpu = createGPU(el.canvas, function () { if (running) halt("gpulost"); }); } catch (e) { gpu = null; }
+    if (!gpu) { gpuOK = false; gpuErr = "Kein WebGL verfügbar"; }
+    else if (gpu.error) { gpuOK = false; gpuErr = gpu.error; gpu = null; }
+    else gpuOK = true;
+  }
+  function sizeCanvas() {
+    if (!gpuOK) return;
+    var r = el.canvas.getBoundingClientRect();
+    var d = Math.min(window.devicePixelRatio || 1, cfg.dpr) * cfg.scale;
+    var w = Math.max(2, Math.round(r.width * d)), h = Math.max(2, Math.round(r.height * d));
+    if (w * h > MAX_PIXELS) { var k = Math.sqrt(MAX_PIXELS / (w * h)); w = Math.round(w * k); h = Math.round(h * k); }
+    if (el.canvas.width !== w || el.canvas.height !== h) gpu.resize(w, h, r.width);
+    curRes = w + "×" + h;
+  }
+  function gpuBuild() {
+    if (!gpuOK) {
+      el.hudL.textContent = "GPU: " + gpuErr + " (nur CPU-Test)"; el.hudR.textContent = ""; bufBytes = 0; return;
+    }
+    var pc = adminP || cfg.particles;
+    bufBytes = gpu.configure({ particles: pc, steps: cfg.steps, march: cfg.march, shadow: cfg.shadow, oct: cfg.oct, psize: cfg.psize });
+    sizeCanvas();
+    el.hudL.textContent = gpu.backend + " · " + Math.round(pc / 1000) + "K PARTIKEL";
+    el.hudR.textContent = curRes;
+  }
+  function gpuRelease() {
+    if (gpuOK && gpu) { try { gpu.release(); } catch (e) {} }
+    bufBytes = 0;
+  }
+
+  /* ---------- Worker-Steuerung ---------- */
+  function startWorkers() {
+    stopWorkers();
+    workerErr = "";
+    var n = Math.min(8, cfg.wk());
+    try {
+      workerURL = URL.createObjectURL(new Blob(["(" + workerMain.toString() + ")()"], { type: "text/javascript" }));
+      for (var i = 0; i < n; i++) {
+        (function (idx) {
+          var w = new Worker(workerURL);
+          w.onmessage = function (e) { opsAcc += e.data.o; sampleOps += e.data.o; busyAcc[idx] += e.data.b; };
+          w.onerror = function () { workerErr = "Worker-Fehler"; };
+          busyAcc[idx] = 0; perCore[idx] = 0;
+          w.postMessage({ cmd: "start", duty: cfg.duty });
+          workers.push(w);
+        })(i);
+      }
+    } catch (e) { workerErr = "Web Worker nicht verfügbar"; stopWorkers(); }
+    buildCoreBars();
+  }
+  function stopWorkers() {
+    for (var i = 0; i < workers.length; i++) { try { workers[i].postMessage({ cmd: "stop" }); } catch (e) {} workers[i].onmessage = null; workers[i].terminate(); }
+    workers = []; busyAcc = []; perCore = [];
+    if (workerURL) { URL.revokeObjectURL(workerURL); workerURL = null; }
+  }
+  function buildCoreBars() {
+    el.cores.innerHTML = "";
+    for (var i = 0; i <= workers.length; i++) el.cores.appendChild(document.createElement("i"));
+    el.threads.textContent = workers.length + " WORKER + UI";
+    el.coreN.textContent = CORES;
+  }
+
+  /* ---------- Wake Lock ---------- */
+  function takeWake() {
+    try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (l) { wake = l; if (!running) { l.release(); wake = null; } }, function () {}); } catch (e) {}
+  }
+  function releaseWake() { try { if (wake) { wake.release(); } } catch (e) {} wake = null; }
+
+  /* ================== Hauptschleife ================== */
+  function frame(now) {
+    if (!running) return;
+    raf = requestAnimationFrame(frame);
+    if (lastFrame) {
+      ring[ringI] = now - lastFrame; ringI = (ringI + 1) % RING; if (ringN < RING) ringN++;
+      stamps.push(now);
+    }
+    lastFrame = now;
+    var t0 = performance.now();
+    if (gpuOK) { try { gpu.render(Math.max(0, now - startT) / 1000); } catch (e) {} }
+    mainBusy += performance.now() - t0;
+  }
+
+  function currentFps(now) {
+    while (stamps.length && now - stamps[0] > 1000) stamps.shift();
+    return stamps.length;
+  }
+
+  function tick() {
+    if (!running) return;
+    var now = performance.now(), elapsed = now - startT, wall = Math.max(1, now - lastTick);
+    lastTick = now;
+
+    /* CPU */
+    var sumU = 0, i;
+    for (i = 0; i < workers.length; i++) { var u = Math.min(1, busyAcc[i] / wall); perCore[i] += (u - perCore[i]) * 0.35; busyAcc[i] = 0; sumU += perCore[i]; }
+    var mainU = Math.min(1, mainBusy / wall); mainBusy = 0; mainUS += (mainU - mainUS) * 0.3;
+    cpuS += (Math.min(1, (sumU + mainU) / CORES) - cpuS) * 0.25;
+    var instMops = opsAcc / wall / 1000; opsAcc = 0;
+    mopsS += (instMops - mopsS) * 0.2;
+
+    /* Messpunkte alle 0,5 s */
+    sampleWall += wall;
+    var fpsNow = currentFps(now);
+    if (sampleWall >= 500) {
+      fpsHist.push(fpsNow);
+      mopsHist.push(sampleOps / sampleWall / 1000);
+      sampleOps = 0; sampleWall = 0;
+      var n = mopsHist.length;
+      if (n >= 6) { var a = 0; for (i = n - 6; i < n; i++) a += mopsHist[i]; a /= 6; if (a > peakMops) peakMops = a; }
+    }
+
+    /* Überlastschutz */
+    if (elapsed > 3000 && fpsNow < 5) lowMs += wall; else lowMs = 0;
+    if (lowMs >= 4000) { halt("overload"); return; }
+    if (elapsed >= MAX_MS) { halt("done"); return; }
+
+    updateUI(now, elapsed, fpsNow);
+  }
+
+  /* ================== Anzeige ================== */
+  function frameStats() {
+    var n = ringN, sum = 0, mx = 0, last = 0;
+    for (var i = 0; i < n; i++) { var v = ring[i]; sum += v; if (v > mx) mx = v; }
+    if (n) last = ring[(ringI - 1 + RING) % RING];
+    return { cur: last, avg: n ? sum / n : 0, max: mx, n: n };
+  }
+
+  function updateUI(now, elapsed, fpsNow) {
+    var fs = frameStats();
+    setText(el.fps, "fps", String(fpsNow));
+    el.fps.style.color = heat(fpsNow >= 50 ? 0 : fpsNow <= 15 ? 1 : (50 - fpsNow) / 35);
+    var avgF = fpsHist.length ? fpsHist.reduce(function (a, b) { return a + b; }, 0) / fpsHist.length : 0;
+    setText(el.fpsAvg, "fpsAvg", "Ø " + Math.round(avgF));
+    setText(el.ft, "ft", num1(fs.cur) + "<small>ms</small>", true);
+    setText(el.ftMax, "ftMax", "max " + num1(fs.max) + " ms");
+    setText(el.ftAvg, "ftAvg", "Ø " + num1(fs.avg) + " ms");
+
+    var cp = Math.round(cpuS * 100);
+    setText(el.cpu, "cpu", cp + "%");
+    el.ring.style.strokeDashoffset = String(289 * (1 - cpuS));
+    el.ring.style.stroke = heat((cpuS - 0.55) / 0.45);
+    var bars = el.cores.children;
+    for (var i = 0; i < bars.length; i++) {
+      var u = i < workers.length ? perCore[i] : mainUS;
+      bars[i].style.setProperty("--u", u.toFixed(2));
+    }
+    var mo = mopsS;
+    setText(el.mops, "mops", (mo >= 100 ? Math.round(mo) : num1(mo)) + "<small>MOPS</small>", true);
+    var keep = "--";
+    if (peakMops > 0 && mopsHist.length >= 6) {
+      var a = 0, n = mopsHist.length; for (var k = n - 6; k < n; k++) a += mopsHist[k];
+      var kp = Math.min(100, a / 6 / peakMops * 100); keep = Math.round(kp) + " %";
+      el.keep.style.color = heat((100 - kp) / 25);
+    }
+    setText(el.keep, "keep", keep);
+    setText(el.time, "time", fmtTime(elapsed));
+    setText(el.mode, "mode", level + " · " + workers.length + " THREADS");
+    el.prog.style.transform = "scaleX(" + Math.min(1, elapsed / MAX_MS).toFixed(4) + ")";
+    setText(el.progR, "progR", Math.max(0, Math.ceil((MAX_MS - elapsed) / 1000)) + " S");
+    setText(el.progL, "progL", "LÄUFT · AUTO-STOPP NACH 60 S");
+
+    /* RAM */
+    var ramTxt = "N/A";
+    try { if (performance.memory) ramTxt = Math.round(performance.memory.usedJSHeapSize / 1048576) + "<small>MB</small>"; } catch (e) {}
+    setText(el.ram, "ram", ramTxt, true);
+    var px = el.canvas.width * el.canvas.height * 4 * 3;
+    setText(el.buf, "buf", ((bufBytes + px + workers.length * 55000) / 1048576).toFixed(1) + " MB (berechnet)");
+
+    drawFrameTime(fs);
+    if (fpsHist.length !== cache.fh) { cache.fh = fpsHist.length; drawFpsChart(); }
+  }
+
+  function drawFrameTime(fs) {
+    var c = el.ftChart, f = fit(c), g = c.getContext("2d");
+    g.clearRect(0, 0, f.w, f.h);
+    var maxMs = 50, H = f.h, W = f.w, d = f.d;
+    g.font = (9 * d) + "px " + "JetBrains Mono, monospace"; g.fillStyle = "rgba(111,154,130,0.8)";
+    [16.7, 33.3].forEach(function (ms) {
+      var y = H - ms / maxMs * H; g.strokeStyle = "rgba(45,255,138,0.18)"; g.setLineDash([4 * d, 4 * d]); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+      g.fillText(ms.toFixed(1), 3 * d, y - 3 * d);
+    });
+    g.setLineDash([]);
+    var n = ringN; if (!n) return;
+    var bw = W / RING, med = 16.7;
+    for (var i = 0; i < n; i++) {
+      var v = ring[(ringI - n + i + RING) % RING], h = Math.min(v, maxMs) / maxMs * H;
+      g.fillStyle = heat((v / Math.max(8, Math.min(med, 20)) - 1.25) / 1.5);
+      g.fillRect(W - (n - i) * bw, H - h, Math.max(1, bw - 1), h);
+    }
+  }
+
+  function drawFpsChart() {
+    var c = el.fpsChart, f = fit(c), g = c.getContext("2d"), W = f.w, H = f.h, d = f.d;
+    g.clearRect(0, 0, W, H);
+    var mx = 60; for (var i = 0; i < fpsHist.length; i++) if (fpsHist[i] > mx) mx = fpsHist[i];
+    mx = Math.ceil(mx / 30) * 30;
+    g.font = (9 * d) + "px JetBrains Mono, monospace"; g.fillStyle = "rgba(111,154,130,0.8)";
+    for (var l = 0; l <= 2; l++) {
+      var y = H - (l / 2) * (H - 14 * d) - 2 * d;
+      g.strokeStyle = "rgba(45,255,138,0.12)"; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+      g.fillText(String(Math.round(mx * l / 2)), 3 * d, y - 3 * d);
+    }
+    var N = MAX_MS / 500, plotH = H - 14 * d;
+    function X(i) { return (i / N) * W; }
+    function Y(v) { return H - 2 * d - (v / mx) * plotH; }
+    if (fpsHist.length > 1) {
+      var grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, "rgba(45,255,138,0.28)"); grad.addColorStop(1, "rgba(45,255,138,0)");
+      g.beginPath(); g.moveTo(X(0), H);
+      for (var i2 = 0; i2 < fpsHist.length; i2++) g.lineTo(X(i2), Y(fpsHist[i2]));
+      g.lineTo(X(fpsHist.length - 1), H); g.closePath(); g.fillStyle = grad; g.fill();
+      g.lineWidth = 2 * d; g.lineJoin = "round";
+      for (var j = 1; j < fpsHist.length; j++) {
+        g.strokeStyle = heat(fpsHist[j] >= 50 ? 0 : fpsHist[j] <= 15 ? 1 : (50 - fpsHist[j]) / 35);
+        g.beginPath(); g.moveTo(X(j - 1), Y(fpsHist[j - 1])); g.lineTo(X(j), Y(fpsHist[j])); g.stroke();
+      }
+      g.lineWidth = 1;
+    }
+  }
+
+  function setRun(state, label) {
+    el.body.setAttribute("data-run", state);
+    el.pill.textContent = label;
+    el.start.disabled = state === "run";
+    el.stop.disabled = state !== "run";
+  }
+
+  /* ================== Start / Stop ================== */
+  function start() {
+    if (running) return;
+    resetStats();
+    el.result.style.display = "";
+    ensureGPU();
+    running = true;
+    startT = performance.now(); lastTick = startT;
+    gpuBuild();
+    startWorkers();
+    takeWake();
+    setRun("run", "RUNNING · " + level);
+    if (workerErr) el.hudR.textContent = workerErr;
+    raf = requestAnimationFrame(frame);
+    timer = setInterval(tick, TICK_MS);
+    drawFpsChart();
+  }
+
+  function halt(reason) {
+    var was = running;
+    running = false;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (timer) { clearInterval(timer); timer = 0; }
+    stopWorkers();
+    gpuRelease();
+    releaseWake();
+    if (!was) return;
+    finalize(reason);
+  }
+
+  function finalize(reason) {
+    var elapsed = Math.min(MAX_MS, performance.now() - startT);
+    var f = fpsHist.slice(), sorted = f.slice().sort(function (a, b) { return a - b; });
+    var avg = f.length ? f.reduce(function (a, b) { return a + b; }, 0) / f.length : 0;
+    var frames = []; for (var i = 0; i < ringN; i++) frames.push(ring[(ringI - ringN + i + RING) % RING]); frames.sort(function (a, b) { return a - b; });
+    var m = mopsHist.slice(2), mAvg = m.length ? m.reduce(function (a, b) { return a + b; }, 0) / m.length : 0;
+    var first = m.slice(0, 10), last = m.slice(-10);
+    var fa = first.length ? first.reduce(function (a, b) { return a + b; }, 0) / first.length : 0;
+    var la = last.length ? last.reduce(function (a, b) { return a + b; }, 0) / last.length : 0;
+    var drop = (fa > 0 && m.length >= 20) ? Math.round((la / fa - 1) * 100) : null;
+    var rows = [
+      ["Stufe", level + " (" + workers_n() + " Worker)"],
+      ["Laufzeit", fmtTime(elapsed) + " min"],
+      ["FPS Ø / min", gpuOK ? Math.round(avg) + " / " + Math.round(sorted[0] || 0) : "–"],
+      ["Frame-Time 95. Perzentil", gpuOK ? num1(pct(frames, 0.95)) + " ms" : "–"],
+      ["CPU-Durchsatz Ø / Spitze", num1(mAvg) + " / " + num1(peakMops) + " MOPS"],
+      ["Durchsatz Anfang → Ende", drop === null ? "zu kurz für Vergleich" : (drop > 0 ? "+" : "") + drop + " %"],
+      ["GPU", gpuOK ? gpu.backend + " · " + gpu.renderer : gpuErr],
+      ["Kerne laut Browser", String(CORES)]
+    ];
+    el.resKv.innerHTML = rows.map(function (r) { return "<span>" + esc(r[0]) + "</span><b>" + esc(r[1]) + "</b>"; }).join("");
+    el.resWhy.textContent = REASONS[reason] || "";
+    el.resH.textContent = reason === "estop" ? "NOT-AUS" : "ERGEBNIS";
+    el.result.style.display = "block";
+    setRun(reason === "estop" ? "estop" : "stopped", reason === "estop" ? "NOT-AUS" : "GESTOPPT");
+    el.prog.style.transform = "scaleX(0)";
+    el.progL.textContent = "AUTO-STOPP NACH 60 S"; el.progR.textContent = "60 S";
+    el.mode.textContent = "STANDBY";
+    el.hudL.textContent = "GPU –"; el.hudR.textContent = "";
+    el.fps.style.color = "";
+    cache = {};
+  }
+  function workers_n() { return Math.min(8, cfg.wk()); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  function setLevel(lv) {
+    level = lv; cfg = LEVELS[lv];
+    var bs = document.querySelectorAll(".seg button");
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute("aria-pressed", bs[i].getAttribute("data-lv") === lv ? "true" : "false");
+    if (running) {            // Stufe live wechseln
+      gpuBuild(); startWorkers(); lowMs = 0;
+      el.pill.textContent = "RUNNING · " + level;
+    }
+  }
+
+  /* ================== Events ================== */
+  el.start.addEventListener("click", start);
+  el.stop.addEventListener("click", function () { halt("user"); });
+  el.estop.addEventListener("click", function () { halt("estop"); });
+  var segs = document.querySelectorAll(".seg button");
+  for (var s = 0; s < segs.length; s++) segs[s].addEventListener("click", function (e) { setLevel(e.currentTarget.getAttribute("data-lv")); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && running) halt("hidden"); });
+  window.addEventListener("pagehide", function () { halt("hidden"); });
+  window.addEventListener("resize", function () { if (running) sizeCanvas(); drawFpsChart(); });
+  if (window.ResizeObserver) new ResizeObserver(function () { if (running) sizeCanvas(); }).observe(el.stage);
+
+  /* ================== Verstecktes Admin-Panel ================== */
+  (function () {
+    var PIN_SHA = "7e5255ad36071f5b5b46ee575056cf2bd94932ca40d40b104333097a1b5e3087", PIN_DJB = "2107132088", SALT = "thermal-stress:";
+    var PMIN = 1000, PMAX = 300000;
+    var box = $("adm"), vPin = $("admPin"), vMain = $("admMain"), pin = $("pinIn"), msg = $("pinMsg");
+    var cnt = $("pCount"), rng = $("pRange"), st = $("pState");
+    var taps = [], fails = 0, lockUntil = 0;
+
+    function djb(str) { var h = 5381; for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return String(h >>> 0); }
+    function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join(""); }
+    function check(p) {
+      try { if (window.crypto && crypto.subtle && window.TextEncoder) return crypto.subtle.digest("SHA-256", new TextEncoder().encode(SALT + p)).then(function (b) { return hex(b) === PIN_SHA; }); } catch (e) {}
+      return Promise.resolve(djb(SALT + p) === PIN_DJB);
+    }
+    function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
+    function clampP(v) { v = Math.round(Number(v) / 1000) * 1000; if (!isFinite(v)) v = PMIN; return Math.max(PMIN, Math.min(PMAX, v)); }
+    function showState() { st.textContent = adminP ? "Aktiv: " + fmt(adminP) + " Partikel (überschreibt Stufe)" : "Aktiv: Standard der Stufe " + level + " (" + fmt(cfg.particles) + ")"; }
+    function open() { box.classList.add("open"); vMain.hidden = true; vPin.hidden = false; pin.value = ""; msg.textContent = ""; setTimeout(function () { pin.focus(); }, 50); }
+    function close() { box.classList.remove("open"); vMain.hidden = true; vPin.hidden = false; pin.value = ""; msg.textContent = ""; }
+    function unlock() {
+      vPin.hidden = true; vMain.hidden = false;
+      var v = adminP || cfg.particles; cnt.value = v; rng.value = v; showState();
+    }
+
+    /* Zugang: 7 Taps auf das Logo innerhalb von 3 Sekunden */
+    $("logo").addEventListener("click", function () {
+      var n = Date.now(); taps.push(n); taps = taps.filter(function (t) { return n - t < 3000; });
+      if (taps.length >= 7) { taps = []; open(); }
+    });
+    $("pinForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var now = Date.now();
+      if (now < lockUntil) { msg.textContent = "Gesperrt. Warte " + Math.ceil((lockUntil - now) / 1000) + " s."; pin.value = ""; return; }
+      var val = pin.value.replace(/\D/g, ""); pin.value = "";
+      if (!val) return;
+      check(val).then(function (ok) {
+        if (ok) { fails = 0; unlock(); return; }
+        fails++;
+        if (fails >= 3) { lockUntil = Date.now() + 30000 * Math.pow(2, Math.min(4, fails - 3)); msg.textContent = "Zu viele Versuche. Gesperrt für " + Math.round((lockUntil - Date.now()) / 1000) + " s."; }
+        else msg.textContent = "Falscher Code.";
+      });
+    });
+    $("pinCancel").addEventListener("click", close);
+    $("admClose").addEventListener("click", close);
+    box.addEventListener("click", function (e) { if (e.target === box) close(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && box.classList.contains("open")) close(); });
+
+    var chips = $("pChips");
+    [5000, 25000, 50000, 100000, 200000, 300000].forEach(function (v) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = fmt(v);
+      b.addEventListener("click", function () { cnt.value = v; rng.value = v; });
+      chips.appendChild(b);
+    });
+    rng.addEventListener("input", function () { cnt.value = rng.value; });
+    cnt.addEventListener("input", function () { var v = Number(cnt.value); if (v >= PMIN && v <= PMAX) rng.value = v; });
+    $("pApply").addEventListener("click", function () {
+      var v = clampP(cnt.value); cnt.value = v; rng.value = v; adminP = v; showState();
+      if (running) gpuBuild();
+    });
+    $("pReset").addEventListener("click", function () {
+      adminP = 0; var v = cfg.particles; cnt.value = v; rng.value = v; showState();
+      if (running) gpuBuild();
+    });
+  })();
+
+  /* ================== Initialzustand ================== */
+  el.coreN.textContent = CORES;
+  setRun("idle", "STANDBY");
+  drawFpsChart();
+  drawFrameTime({ n: 0 });
+  try { ensureGPU(); el.hudL.textContent = gpuOK ? gpu.backend + " bereit" : "GPU: " + gpuErr; } catch (e) {}
+})();
+</script>
+</body>
+</html>
