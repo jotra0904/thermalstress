@@ -256,7 +256,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
   </section>
 
   <p class="fine">
-    Sicherheit: Der Test stoppt nach 60 s, bei App-Wechsel, bei Verlust der GPU und wenn die Bildrate länger als 4 s unter 5 FPS liegt. Lass das Gerät nicht in der Hülle, nicht am Ladekabel und nicht in der Sonne laufen. Bricht die Leistung stark ein, beende den Test und lass das Gerät abkühlen.
+    Sicherheit: Der Test stoppt nach 60 s, bei App-Wechsel, bei Verlust der GPU und wenn die Bildrate länger als 6 s unter 3 FPS liegt. Lass das Gerät nicht in der Hülle, nicht am Ladekabel und nicht in der Sonne laufen. Bricht die Leistung stark ein, beende den Test und lass das Gerät abkühlen.
   </p>
 </div>
 
@@ -277,9 +277,9 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     </div>
     <div id="admMain" hidden>
       <h3>ADMIN · PARTIKEL</h3>
-      <p>Überschreibt die Partikelzahl aller Stufen. Gilt bis zum Neuladen und wirkt sofort, auch während ein Test läuft. Obergrenze 300.000.</p>
-      <input id="pCount" type="number" min="1000" max="300000" step="1000" inputmode="numeric" aria-label="Partikelanzahl">
-      <input id="pRange" type="range" min="1000" max="300000" step="1000" aria-label="Partikelanzahl Regler">
+      <p>Überschreibt die Partikelzahl aller Stufen. Gilt bis zum Neuladen und wirkt sofort, auch während ein Test läuft. Obergrenze 600.000.</p>
+      <input id="pCount" type="number" min="1000" max="600000" step="1000" inputmode="numeric" aria-label="Partikelanzahl">
+      <input id="pRange" type="range" min="1000" max="600000" step="1000" aria-label="Partikelanzahl Regler">
       <div class="chips" id="pChips"></div>
       <div class="sub" id="pState" style="margin:0 0 6px"></div>
       <div class="acts">
@@ -297,13 +297,13 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
   /* ================== Konfiguration ================== */
   var MAX_MS = 60000;          // harte Obergrenze der Laufzeit
   var TICK_MS = 100;
-  var MAX_PIXELS = 1600000;    // harte Obergrenze der Renderauflösung
+  var MAX_PIXELS = 2800000;    // harte Obergrenze der Renderauflösung
   var CORES = Math.max(1, Math.min(8, navigator.hardwareConcurrency || 4));
 
   var LEVELS = {
-    LOW:    { particles: 12000,  steps: 6,  march: 48,  shadow: 20, oct: 3, scale: 0.70, dpr: 1.0, duty: 0.5, wk: function () { return 1; },                              psize: 2.2 },
-    MEDIUM: { particles: 40000,  steps: 12, march: 80,  shadow: 32, oct: 4, scale: 0.90, dpr: 1.5, duty: 0.8, wk: function () { return Math.max(1, Math.round(CORES / 2)); }, psize: 2.6 },
-    HIGH:   { particles: 100000, steps: 20, march: 110, shadow: 48, oct: 6, scale: 1.00, dpr: 2.0, duty: 1.0, wk: function () { return CORES; },                             psize: 3.0 }
+    LOW:    { particles: 40000,  steps: 12, march: 64,  shadow: 20, oct: 4, lights: 2, refl: 0, scale: 0.85, dpr: 1.5, duty: 0.6, wk: function () { return Math.max(1, Math.round(CORES / 2)); }, psize: 2.6 },
+    MEDIUM: { particles: 150000, steps: 22, march: 96,  shadow: 32, oct: 5, lights: 2, refl: 1, scale: 1.00, dpr: 2.0, duty: 0.9, wk: function () { return CORES; },                                   psize: 3.0 },
+    HIGH:   { particles: 300000, steps: 32, march: 128, shadow: 48, oct: 6, lights: 3, refl: 1, scale: 1.00, dpr: 2.5, duty: 1.0, wk: function () { return Math.min(10, CORES + 2); },                       psize: 3.6 }
   };
 
   var REASONS = {
@@ -311,7 +311,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     user:     "Manuell gestoppt.",
     estop:    "NOT-AUS ausgelöst. Alle Worker und Animationen wurden sofort beendet.",
     hidden:   "Gestoppt, weil die App oder der Tab in den Hintergrund gewechselt ist.",
-    overload: "Überlastschutz: Die Bildrate lag länger als 4 s unter 5 FPS.",
+    overload: "Überlastschutz: Die Bildrate lag länger als 6 s unter 3 FPS.",
     gpulost:  "Gestoppt, weil der GPU-Kontext verloren ging."
   };
 
@@ -353,62 +353,77 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
 
   var FS_SCENE = [
     "precision highp float;",
-    "uniform vec2 u_res; uniform float u_t; uniform float u_march; uniform float u_shadow; uniform float u_oct;",
+    "uniform vec2 u_res; uniform float u_t; uniform float u_march; uniform float u_shadow; uniform float u_oct; uniform float u_lights; uniform float u_refl;",
     "float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }",
     "float noise(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);",
     "  return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), f.x), mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), f.x), f.y); }",
     "float fbm(vec2 p){ float s = 0.0; float a = 0.5;",
     "  for(int i=0;i<6;i++){ if(float(i) >= u_oct) break; s += a*noise(p); p = p*2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }",
+    "float hmap(vec2 p){ return 0.11*noise(p*1.3 + vec2(u_t*0.15, 0.0)) + 0.05*noise(p*3.1 - vec2(0.0, u_t*0.1)) + 0.02*noise(p*7.3 + u_t*0.2); }",
     "vec2 map(vec3 p){",
-    "  vec2 r = vec2(p.y + 1.0, 0.0);",
-    "  for(int i=0;i<5;i++){ float fi = float(i);",
-    "    vec3 c = vec3(sin(u_t*0.45 + fi*1.2566)*2.0, -0.35 + 0.35*sin(u_t*0.8 + fi*1.7), cos(u_t*0.45 + fi*1.2566)*2.0 + 3.0);",
-    "    float d = length(p - c) - (0.5 + 0.06*fi);",
+    "  vec2 r = vec2((p.y + 1.0 + hmap(p.xz))*0.8, 0.0);",
+    "  for(int i=0;i<8;i++){ float fi = float(i);",
+    "    float a = u_t*(0.35 + 0.04*fi) + fi*0.7854; float rad = 1.5 + 0.9*mod(fi, 2.0) + 0.15*fi;",
+    "    vec3 c = vec3(sin(a)*rad, -0.35 + 0.45*sin(u_t*0.8 + fi*1.7), cos(a)*rad + 3.0);",
+    "    float d = length(p - c) - (0.40 + 0.05*mod(fi, 3.0));",
+    "    d += 0.018*sin(p.x*13.0 + u_t*3.0)*sin(p.y*11.0 - u_t*2.0)*sin(p.z*12.0);",
     "    if(d < r.x) r = vec2(d, 1.0 + fi); }",
     "  vec3 q = p - vec3(0.0, -0.05, 3.0);",
-    "  float tr = length(vec2(length(q.xz) - 0.9, q.y)) - 0.22;",
-    "  if(tr < r.x) r = vec2(tr, 7.0);",
+    "  float t1 = length(vec2(length(q.xz) - 0.9, q.y)) - 0.2;",
+    "  if(t1 < r.x) r = vec2(t1, 9.0);",
+    "  vec3 q2 = p - vec3(0.0, 0.5 + 0.2*sin(u_t), 3.0);",
+    "  float t2 = length(vec2(length(q2.xy) - 1.3, q2.z)) - 0.11;",
+    "  if(t2 < r.x) r = vec2(t2, 10.0);",
     "  return r; }",
-    "vec3 calcNormal(vec3 p){ vec2 e = vec2(1.0, -1.0) * 0.0015;",
+    "vec3 calcNormal(vec3 p){ vec2 e = vec2(1.0, -1.0) * 0.0012;",
     "  return normalize(e.xyy*map(p+e.xyy).x + e.yyx*map(p+e.yyx).x + e.yxy*map(p+e.yxy).x + e.xxx*map(p+e.xxx).x); }",
-    "float softShadow(vec3 ro, vec3 rd, float maxT){ float res = 1.0; float t = 0.03;",
-    "  for(int i=0;i<64;i++){ if(float(i) >= u_shadow) break; float h = map(ro + rd*t).x;",
+    "float softShadow(vec3 ro, vec3 rd, float maxT, float steps){ float res = 1.0; float t = 0.03;",
+    "  for(int i=0;i<64;i++){ if(float(i) >= steps) break; float h = map(ro + rd*t).x;",
     "    res = min(res, 9.0*h/t); t += clamp(h, 0.03, 0.5); if(res < 0.002 || t > maxT) break; }",
     "  return clamp(res, 0.0, 1.0); }",
-    "vec3 light(vec3 p, vec3 n, vec3 rd, vec3 base, vec3 lp, vec3 lc){",
+    "vec3 light(vec3 p, vec3 n, vec3 rd, vec3 base, vec3 lp, vec3 lc, float steps){",
     "  vec3 ld = lp - p; float dist = length(ld); ld /= dist;",
-    "  float diff = max(dot(n, ld), 0.0); float sh = softShadow(p + n*0.01, ld, dist);",
-    "  float spec = pow(max(dot(reflect(-ld, n), -rd), 0.0), 28.0);",
+    "  float diff = max(dot(n, ld), 0.0); float sh = diff > 0.0 ? softShadow(p + n*0.01, ld, dist, steps) : 0.0;",
+    "  float spec = pow(max(dot(reflect(-ld, n), -rd), 0.0), 32.0);",
     "  float att = 1.0 / (1.0 + 0.045*dist*dist);",
-    "  return (base*diff + vec3(spec)*0.7) * lc * sh * att * 2.4; }",
-    "void main(){",
-    "  vec2 uv = (gl_FragCoord.xy - 0.5*u_res) / u_res.y;",
-    "  vec3 ro = vec3(0.0, 1.1, -2.2); vec3 ta = vec3(0.0, -0.1, 3.0);",
-    "  vec3 f = normalize(ta - ro); vec3 rt = normalize(cross(vec3(0.0,1.0,0.0), f)); vec3 up = cross(f, rt);",
-    "  vec3 rd = normalize(uv.x*rt + uv.y*up + 1.5*f);",
+    "  return (base*diff + vec3(spec)*0.8) * lc * sh * att * 2.4; }",
+    "vec3 trace(vec3 ro, vec3 rd, float steps, float shs, out vec3 nro, out vec3 nrd, out float kr){",
+    "  kr = 0.0; nro = ro; nrd = rd;",
     "  float t = 0.0; vec2 h = vec2(1.0, -1.0); bool hit = false;",
-    "  for(int i=0;i<128;i++){ if(float(i) >= u_march) break; h = map(ro + rd*t);",
+    "  for(int i=0;i<128;i++){ if(float(i) >= steps) break; h = map(ro + rd*t);",
     "    if(h.x < 0.002){ hit = true; break; } t += h.x; if(t > 24.0) break; }",
-    "  vec3 sky = mix(vec3(0.0, 0.015, 0.01), vec3(0.0, 0.05, 0.03), clamp(uv.y + 0.6, 0.0, 1.0));",
-    "  float cl = fbm(uv*3.2 + vec2(u_t*0.06, u_t*0.02)); sky += vec3(0.0, 0.16, 0.07) * cl * cl * 1.3;",
-    "  sky += vec3(0.22, 0.0, 0.03) * pow(fbm(uv*2.0 - vec2(u_t*0.04, 0.0) + 7.0), 3.0);",
+    "  vec3 sky = mix(vec3(0.0, 0.015, 0.01), vec3(0.0, 0.05, 0.03), clamp(rd.y*1.6 + 0.6, 0.0, 1.0));",
+    "  float cl = fbm(rd.xy*3.2 + vec2(u_t*0.06, u_t*0.02)); sky += vec3(0.0, 0.16, 0.07) * cl * cl * 1.3;",
+    "  sky += vec3(0.22, 0.0, 0.03) * pow(fbm(rd.xy*2.0 - vec2(u_t*0.04, 0.0) + 7.0), 3.0);",
     "  vec3 col = sky;",
     "  if(hit){",
     "    vec3 p = ro + rd*t; vec3 n = calcNormal(p); vec3 base;",
     "    if(h.y < 0.5){ vec2 g = abs(fract(p.xz) - 0.5); float ln = smoothstep(0.44, 0.5, max(g.x, g.y));",
     "      base = mix(vec3(0.015, 0.03, 0.025), vec3(0.0, 0.85, 0.4), ln*0.9); }",
-    "    else if(h.y < 6.5){ base = mix(vec3(0.75, 0.8, 0.78), vec3(1.0, 0.18, 0.25), mod(h.y, 2.0)); }",
+    "    else if(h.y < 8.5){ base = mix(vec3(0.75, 0.8, 0.78), vec3(1.0, 0.18, 0.25), mod(h.y, 2.0)); }",
     "    else { base = vec3(0.9, 0.93, 0.95); }",
     "    vec3 l1 = vec3(sin(u_t*0.7)*4.5, 3.2, 3.0 + cos(u_t*0.7)*4.5);",
     "    vec3 l2 = vec3(cos(u_t*0.5 + 2.0)*4.5, 2.6, 3.0 + sin(u_t*0.5 + 2.0)*4.5);",
+    "    vec3 l3 = vec3(sin(u_t*0.33 + 4.0)*3.0, 4.0, 3.0 + cos(u_t*0.41 + 1.0)*3.0);",
     "    float ao = 0.0; float sca = 1.0;",
     "    for(int i=0;i<5;i++){ float hh = 0.02 + 0.13*float(i); float d = map(p + n*hh).x; ao += (hh - d)*sca; sca *= 0.85; }",
     "    ao = clamp(1.0 - 2.2*ao, 0.0, 1.0);",
     "    col = base * vec3(0.02, 0.05, 0.035) * ao;",
-    "    col += light(p, n, rd, base, l1, vec3(0.2, 1.0, 0.55));",
-    "    col += light(p, n, rd, base, l2, vec3(1.0, 0.12, 0.2));",
+    "    col += light(p, n, rd, base, l1, vec3(0.2, 1.0, 0.55), shs);",
+    "    if(u_lights > 1.5) col += light(p, n, rd, base, l2, vec3(1.0, 0.12, 0.2), shs);",
+    "    if(u_lights > 2.5) col += light(p, n, rd, base, l3, vec3(0.45, 0.6, 1.0)*0.7, shs);",
+    "    if(u_refl > 0.5){ kr = h.y > 0.5 ? 0.38 : 0.1; nro = p + n*0.02; nrd = reflect(rd, n); }",
     "    float fog = 1.0 - exp(-0.02*t*t); col = mix(col, sky, clamp(fog, 0.0, 1.0));",
     "  }",
+    "  return col; }",
+    "void main(){",
+    "  vec2 uv = (gl_FragCoord.xy - 0.5*u_res) / u_res.y;",
+    "  vec3 ro = vec3(sin(u_t*0.2)*0.9, 1.1, -2.2); vec3 ta = vec3(0.0, -0.1, 3.0);",
+    "  vec3 f = normalize(ta - ro); vec3 rt = normalize(cross(vec3(0.0,1.0,0.0), f)); vec3 up = cross(f, rt);",
+    "  vec3 rd = normalize(uv.x*rt + uv.y*up + 1.5*f);",
+    "  vec3 nro; vec3 nrd; float kr;",
+    "  vec3 col = trace(ro, rd, u_march, u_shadow, nro, nrd, kr);",
+    "  if(u_refl > 0.5 && kr > 0.0){ vec3 a; vec3 b; float k2; col += kr * trace(nro, nrd, u_march*0.55, u_shadow*0.5, a, b, k2); }",
     "  col = pow(col, vec3(0.85)); col *= 1.0 - 0.55*dot(uv, uv);",
     "  gl_FragColor = vec4(col, 1.0);",
     "}"
@@ -426,7 +441,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     "  vec3 p = (a_seed.xyz - 0.5) * 5.0;",
     "  float t = u_t*0.4 + a_seed.w*3.0;",
     "  float sp = 0.0;",
-    "  for(int i=0;i<24;i++){ if(float(i) >= u_steps) break;",
+    "  for(int i=0;i<32;i++){ if(float(i) >= u_steps) break;",
     "    vec3 f = flow(p, t + float(i)*0.07); p += f*0.06; sp += length(f); }",
     "  sp /= max(u_steps, 1.0);",
     "  p *= 0.75;",
@@ -472,7 +487,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
       scene = program(VS_SCENE, FS_SCENE, "a_pos");
       part = program(VS_PART, FS_PART, "a_seed");
     } catch (e) { return { error: e.message, backend: backend }; }
-    su = uni(scene, ["u_res", "u_t", "u_march", "u_shadow", "u_oct"]);
+    su = uni(scene, ["u_res", "u_t", "u_march", "u_shadow", "u_oct", "u_lights", "u_refl"]);
     pu = uni(part, ["u_t", "u_steps", "u_aspect", "u_psize"]);
     tri = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, tri);
@@ -502,7 +517,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
         gl.disable(gl.BLEND);
         gl.useProgram(scene);
         gl.uniform2f(su.u_res, vw, vh); gl.uniform1f(su.u_t, t);
-        gl.uniform1f(su.u_march, cfg.march); gl.uniform1f(su.u_shadow, cfg.shadow); gl.uniform1f(su.u_oct, cfg.oct);
+        gl.uniform1f(su.u_march, cfg.march); gl.uniform1f(su.u_shadow, cfg.shadow); gl.uniform1f(su.u_oct, cfg.oct); gl.uniform1f(su.u_lights, cfg.lights); gl.uniform1f(su.u_refl, cfg.refl);
         gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
@@ -522,7 +537,9 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
 
   /* ================== CPU-Worker ================== */
   function workerMain() {
-    var running = false, duty = 1, sink = 0, N = 40;
+    var running = false, duty = 1, sink = 0, N = 64, M = 1 << 19;
+    var S1 = new Float32Array(M), S2 = new Float32Array(M);
+    for (var q = 0; q < M; q++) { S1[q] = (q % 97) * 0.01; S2[q] = (q % 89) * 0.01; }
     var A = new Float64Array(N * N), B = new Float64Array(N * N), C = new Float64Array(N * N);
     for (var i = 0; i < N * N; i++) { A[i] = Math.sin(i) * 0.5 + 0.5; B[i] = Math.cos(i * 0.7) * 0.5 + 0.5; }
     function mandel() {
@@ -549,10 +566,14 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
       var s = 0; for (var i = 1; i < 12000; i++) s += Math.sqrt(i) * Math.sin(i) / Math.log(i + 1);
       sink += s; return 12000 * 6;
     }
+    function stream() {
+      for (var r = 0; r < 2; r++) for (var i = 0; i < M; i++) S1[i] = S1[i] * 1.0000001 + S2[(i * 7) & (M - 1)] * 0.5;
+      sink += S1[sink & (M - 1)]; return 2 * M * 3;
+    }
     function slice() {
       if (!running) return;
       var t0 = performance.now(), ops = 0;
-      do { ops += mandel(); ops += matmul(); ops += mix(); ops += trig(); } while (performance.now() - t0 < 30);
+      do { ops += mandel(); ops += matmul(); ops += stream(); ops += mix(); ops += trig(); } while (performance.now() - t0 < 30);
       var busy = performance.now() - t0;
       postMessage({ o: ops, b: busy, s: sink % 1000 });
       setTimeout(slice, duty >= 1 ? 0 : busy * (1 / duty - 1));
@@ -602,7 +623,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
       el.hudL.textContent = "GPU: " + gpuErr + " (nur CPU-Test)"; el.hudR.textContent = ""; bufBytes = 0; return;
     }
     var pc = adminP || cfg.particles;
-    bufBytes = gpu.configure({ particles: pc, steps: cfg.steps, march: cfg.march, shadow: cfg.shadow, oct: cfg.oct, psize: cfg.psize });
+    bufBytes = gpu.configure({ particles: pc, steps: cfg.steps, march: cfg.march, shadow: cfg.shadow, oct: cfg.oct, lights: cfg.lights, refl: cfg.refl, psize: cfg.psize });
     sizeCanvas();
     el.hudL.textContent = gpu.backend + " · " + Math.round(pc / 1000) + "K PARTIKEL";
     el.hudR.textContent = curRes;
@@ -694,8 +715,8 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     }
 
     /* Überlastschutz */
-    if (elapsed > 3000 && fpsNow < 5) lowMs += wall; else lowMs = 0;
-    if (lowMs >= 4000) { halt("overload"); return; }
+    if (elapsed > 5000 && fpsNow < 3) lowMs += wall; else lowMs = 0;
+    if (lowMs >= 6000) { halt("overload"); return; }
     if (elapsed >= MAX_MS) { halt("done"); return; }
 
     updateUI(now, elapsed, fpsNow);
@@ -748,7 +769,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     try { if (performance.memory) ramTxt = Math.round(performance.memory.usedJSHeapSize / 1048576) + "<small>MB</small>"; } catch (e) {}
     setText(el.ram, "ram", ramTxt, true);
     var px = el.canvas.width * el.canvas.height * 4 * 3;
-    setText(el.buf, "buf", ((bufBytes + px + workers.length * 55000) / 1048576).toFixed(1) + " MB (berechnet)");
+    setText(el.buf, "buf", ((bufBytes + px + workers.length * 4300000) / 1048576).toFixed(1) + " MB (berechnet)");
 
     drawFrameTime(fs);
     if (fpsHist.length !== cache.fh) { cache.fh = fpsHist.length; drawFpsChart(); }
@@ -897,7 +918,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
   /* ================== Verstecktes Admin-Panel ================== */
   (function () {
     var PIN_SHA = "7e5255ad36071f5b5b46ee575056cf2bd94932ca40d40b104333097a1b5e3087", PIN_DJB = "2107132088", SALT = "thermal-stress:";
-    var PMIN = 1000, PMAX = 300000;
+    var PMIN = 1000, PMAX = 600000;
     var box = $("adm"), vPin = $("admPin"), vMain = $("admMain"), pin = $("pinIn"), msg = $("pinMsg");
     var cnt = $("pCount"), rng = $("pRange"), st = $("pState");
     var taps = [], fails = 0, lockUntil = 0;
@@ -942,7 +963,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && box.classList.contains("open")) close(); });
 
     var chips = $("pChips");
-    [5000, 25000, 50000, 100000, 200000, 300000].forEach(function (v) {
+    [10000, 50000, 150000, 300000, 450000, 600000].forEach(function (v) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = fmt(v);
       b.addEventListener("click", function () { cnt.value = v; rng.value = v; });
       chips.appendChild(b);
