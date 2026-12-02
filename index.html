@@ -277,9 +277,9 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     </div>
     <div id="admMain" hidden>
       <h3>ADMIN · PARTIKEL</h3>
-      <p>Überschreibt die Partikelzahl aller Stufen. Gilt bis zum Neuladen und wirkt sofort, auch während ein Test läuft. Obergrenze 600.000.</p>
-      <input id="pCount" type="number" min="1000" max="600000" step="1000" inputmode="numeric" aria-label="Partikelanzahl">
-      <input id="pRange" type="range" min="1000" max="600000" step="1000" aria-label="Partikelanzahl Regler">
+      <p>Überschreibt die Partikelzahl aller Stufen. Gilt bis zum Neuladen und wirkt sofort, auch während ein Test läuft. Obergrenze 10.000.000.</p>
+      <input id="pCount" type="number" min="1000" max="10000000" step="1000" inputmode="numeric" aria-label="Partikelanzahl">
+      <input id="pRange" type="range" min="1000" max="10000000" step="10000" aria-label="Partikelanzahl Regler">
       <div class="chips" id="pChips"></div>
       <div class="sub" id="pState" style="margin:0 0 6px"></div>
       <div class="acts">
@@ -503,12 +503,16 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
       configure: function (c) {
         cfg = c; count = c.particles;
         if (seedBuf) gl.deleteBuffer(seedBuf);
-        var arr = new Float32Array(count * 4);
-        for (var i = 0; i < arr.length; i++) arr[i] = Math.random();
+        var arr = new Uint8Array(count * 4);      // 4 Byte pro Partikel statt 16, damit 10 Mio. in den Speicher passen
+        var cr = window.crypto && crypto.getRandomValues;
+        for (var o = 0; o < arr.length; o += 65536) {
+          var part = arr.subarray(o, Math.min(arr.length, o + 65536));
+          if (cr) crypto.getRandomValues(part); else for (var k = 0; k < part.length; k++) part[k] = (Math.random() * 256) | 0;
+        }
         seedBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf);
         gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
         arr = null;
-        return count * 16;
+        return count * 4;
       },
       resize: function (w, h, cssW) { vw = w; vh = h; canvas.width = w; canvas.height = h; psizePx = cfg ? cfg.psize * (w / Math.max(1, cssW)) : 3; },
       render: function (t) {
@@ -523,7 +527,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
         gl.useProgram(part);
         gl.uniform1f(pu.u_t, t); gl.uniform1f(pu.u_steps, cfg.steps); gl.uniform1f(pu.u_aspect, vw / vh); gl.uniform1f(pu.u_psize, psizePx);
-        gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf); gl.vertexAttribPointer(0, 4, gl.UNSIGNED_BYTE, true, 0, 0);
         gl.drawArrays(gl.POINTS, 0, count);
         gl.flush();
       },
@@ -918,7 +922,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
   /* ================== Verstecktes Admin-Panel ================== */
   (function () {
     var PIN_SHA = "7e5255ad36071f5b5b46ee575056cf2bd94932ca40d40b104333097a1b5e3087", PIN_DJB = "2107132088", SALT = "thermal-stress:";
-    var PMIN = 1000, PMAX = 600000;
+    var PMIN = 1000, PMAX = 10000000;
     var box = $("adm"), vPin = $("admPin"), vMain = $("admMain"), pin = $("pinIn"), msg = $("pinMsg");
     var cnt = $("pCount"), rng = $("pRange"), st = $("pState");
     var taps = [], fails = 0, lockUntil = 0;
@@ -963,7 +967,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && box.classList.contains("open")) close(); });
 
     var chips = $("pChips");
-    [10000, 50000, 150000, 300000, 450000, 600000].forEach(function (v) {
+    [150000, 1000000, 2500000, 5000000, 7500000, 10000000].forEach(function (v) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = fmt(v);
       b.addEventListener("click", function () { cnt.value = v; rng.value = v; });
       chips.appendChild(b);
