@@ -196,6 +196,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
       <button type="button" class="btn" id="startBtn">START BENCHMARK</button>
       <button type="button" class="btn alt" id="stopBtn" disabled>STOP BENCHMARK</button>
     </div>
+    <button type="button" class="btn alt" id="advBtn" style="width:100%;margin-top:10px;padding:12px 8px;font-size:0.8rem">ERWEITERT · PARTIKEL</button>
     <div class="bar"><i id="prog"></i></div>
     <div class="barlab"><span id="progL">AUTO-STOPP NACH 60 S</span><span id="progR">60 S</span></div>
   </section>
@@ -276,17 +277,17 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
       </form>
     </div>
     <div id="admMain" hidden>
-      <h3>ADMIN · PARTIKEL</h3>
-      <p>Überschreibt die Partikelzahl aller Stufen. Gilt bis zum Neuladen und wirkt sofort, auch während ein Test läuft. Obergrenze 10.000.000.</p>
-      <input id="pCount" type="number" min="1000" max="10000000" step="1000" inputmode="numeric" aria-label="Partikelanzahl">
-      <input id="pRange" type="range" min="1000" max="10000000" step="10000" aria-label="Partikelanzahl Regler">
+      <h3>ERWEITERT · PARTIKEL</h3>
+      <p>Hohe Werte belasten das Gerät stark und können den Tab abstürzen lassen. Überschreibt die Partikelzahl aller Stufen. Gilt bis zum Neuladen und wirkt sofort, auch während ein Test läuft. Obergrenze 20.000.000.</p>
+      <input id="pCount" type="number" min="1000" max="20000000" step="1000" inputmode="numeric" aria-label="Partikelanzahl">
+      <input id="pRange" type="range" min="1000" max="20000000" step="10000" aria-label="Partikelanzahl Regler">
       <div class="chips" id="pChips"></div>
       <div class="sub" id="pState" style="margin:0 0 6px"></div>
       <div class="acts">
         <button type="button" class="btn red" id="pApply">ÜBERNEHMEN</button>
         <button type="button" class="btn alt" id="pReset">ZURÜCKSETZEN</button>
       </div>
-      <div class="acts"><button type="button" class="btn alt" id="admClose" style="grid-column:1/-1">SPERREN UND SCHLIESSEN</button></div>
+      <div class="acts"><button type="button" class="btn alt" id="admClose" style="grid-column:1/-1">SCHLIESSEN</button></div>
     </div>
   </div>
 </div>
@@ -503,16 +504,21 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
       configure: function (c) {
         cfg = c; count = c.particles;
         if (seedBuf) gl.deleteBuffer(seedBuf);
-        var arr = new Uint8Array(count * 4);      // 4 Byte pro Partikel statt 16, damit 10 Mio. in den Speicher passen
+        // Upload in 4-MB-Blöcken: der Zwischenspeicher im JS bleibt klein, auch bei 20 Mio. Partikeln (80 MB auf der GPU)
+        var total = count * 4, BLK = 4 * 1024 * 1024, blk = new Uint8Array(Math.min(BLK, total));
         var cr = window.crypto && crypto.getRandomValues;
-        for (var o = 0; o < arr.length; o += 65536) {
-          var part = arr.subarray(o, Math.min(arr.length, o + 65536));
-          if (cr) crypto.getRandomValues(part); else for (var k = 0; k < part.length; k++) part[k] = (Math.random() * 256) | 0;
-        }
         seedBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf);
-        gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
-        arr = null;
-        return count * 4;
+        gl.bufferData(gl.ARRAY_BUFFER, total, gl.STATIC_DRAW);
+        for (var o = 0; o < total; o += BLK) {
+          var n = Math.min(BLK, total - o), part = n === blk.length ? blk : blk.subarray(0, n);
+          for (var p = 0; p < n; p += 65536) {
+            var sub = part.subarray(p, Math.min(n, p + 65536));
+            if (cr) crypto.getRandomValues(sub); else for (var k = 0; k < sub.length; k++) sub[k] = (Math.random() * 256) | 0;
+          }
+          gl.bufferSubData(gl.ARRAY_BUFFER, o, part);
+        }
+        blk = null;
+        return total;
       },
       resize: function (w, h, cssW) { vw = w; vh = h; canvas.width = w; canvas.height = h; psizePx = cfg ? cfg.psize * (w / Math.max(1, cssW)) : 3; },
       render: function (t) {
@@ -922,7 +928,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
   /* ================== Verstecktes Admin-Panel ================== */
   (function () {
     var PIN_SHA = "7e5255ad36071f5b5b46ee575056cf2bd94932ca40d40b104333097a1b5e3087", PIN_DJB = "2107132088", SALT = "thermal-stress:";
-    var PMIN = 1000, PMAX = 10000000;
+    var PMIN = 1000, PMAX = 20000000;
     var box = $("adm"), vPin = $("admPin"), vMain = $("admMain"), pin = $("pinIn"), msg = $("pinMsg");
     var cnt = $("pCount"), rng = $("pRange"), st = $("pState");
     var taps = [], fails = 0, lockUntil = 0;
@@ -936,7 +942,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "."); }
     function clampP(v) { v = Math.round(Number(v) / 1000) * 1000; if (!isFinite(v)) v = PMIN; return Math.max(PMIN, Math.min(PMAX, v)); }
     function showState() { st.textContent = adminP ? "Aktiv: " + fmt(adminP) + " Partikel (überschreibt Stufe)" : "Aktiv: Standard der Stufe " + level + " (" + fmt(cfg.particles) + ")"; }
-    function open() { box.classList.add("open"); vMain.hidden = true; vPin.hidden = false; pin.value = ""; msg.textContent = ""; setTimeout(function () { pin.focus(); }, 50); }
+    function open() { box.classList.add("open"); pin.value = ""; msg.textContent = ""; unlock(); }
     function close() { box.classList.remove("open"); vMain.hidden = true; vPin.hidden = false; pin.value = ""; msg.textContent = ""; }
     function unlock() {
       vPin.hidden = true; vMain.hidden = false;
@@ -944,6 +950,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     }
 
     /* Zugang: 7 Taps auf das Logo innerhalb von 3 Sekunden */
+    $("advBtn").addEventListener("click", open);
     $("logo").addEventListener("click", function () {
       var n = Date.now(); taps.push(n); taps = taps.filter(function (t) { return n - t < 3000; });
       if (taps.length >= 7) { taps = []; open(); }
@@ -967,7 +974,7 @@ body[data-run="run"] .estop { background: var(--red); color: #fff; box-shadow: 0
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && box.classList.contains("open")) close(); });
 
     var chips = $("pChips");
-    [150000, 1000000, 2500000, 5000000, 7500000, 10000000].forEach(function (v) {
+    [150000, 1000000, 5000000, 10000000, 15000000, 20000000].forEach(function (v) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = fmt(v);
       b.addEventListener("click", function () { cnt.value = v; rng.value = v; });
       chips.appendChild(b);
